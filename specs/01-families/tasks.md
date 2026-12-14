@@ -10,5 +10,5 @@
 - [x] 4 (R1–R7, R10): Build `createRationDesk()`, `registerFamily()` validation, `getFamily()`, and `getData()` | Files: lib/ration-desk.ts | Done when: task 3 tests pass
 - [x] 5 (R6, R8): Write tests for eligibility boundaries (Rs 1,000 min, Rs 8,000, Rs 8,000.33, Rs 12,000, Rs 12,000.33) | Files: tests/01-families.test.ts | Done when: new tests run and fail
 - [x] 6 (R8): Build exact eligibility status calculation | Files: lib/ration-desk.ts | Done when: task 5 tests pass
-- [ ] 7 (R1–R10): Build Families registration form (with auto-dash formatting for CNIC and phone inputs), status/error messages, masked CNIC list, and `localStorage` persistence | Files: app/page.tsx | Done when: auto-dash typing, registering, validation errors, masked CNICs, and refresh persistence all work in the browser (`npm run dev`)
+- [x] 7 (R1–R10): Build Families registration form (with auto-dash formatting for CNIC and phone inputs), status/error messages, masked CNIC list, and `localStorage` persistence | Files: app/page.tsx | Done when: auto-dash typing, registering, validation errors, masked CNICs, and refresh persistence all work in the browser (`npm run dev`)
 - [ ] Last: run `npm test` and `npm run build`, set `specs/01-families/spec.md` status to Done | Done when: both are green
