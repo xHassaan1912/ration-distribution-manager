@@ -4,7 +4,7 @@
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R9): Write tests for `maskCnic()` | Files: tests/01-families.test.ts | Done when: tests run and fail
+- [x] 1 (R9): Write tests for `maskCnic()` | Files: tests/01-families.test.ts | Done when: tests run and fail
 - [ ] 2 (R9): Build `maskCnic()` | Files: lib/ration-desk.ts | Done when: task 1 tests pass
 - [ ] 3 (R1–R7, R10): Write tests for family validation, duplicate CNIC, isolation, and save-nothing on error | Files: tests/01-families.test.ts | Done when: new tests run and fail
 - [ ] 4 (R1–R7, R10): Build `createRationDesk()`, `registerFamily()` validation, `getFamily()`, and `getData()` | Files: lib/ration-desk.ts | Done when: task 3 tests pass
