@@ -1,8 +1,392 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  AREAS,
+  createRationDesk,
+  maskCnic,
+  type Family,
+  type Status,
+} from "../lib/ration-desk";
+
+const STORAGE_KEY = "ration-desk-data";
+
+type FilterStatus = "all" | Status;
+
+type Feedback =
+  | { type: "error"; message: string }
+  | { type: Status; message: string }
+  | null;
+
+type SavedDataShape = {
+  families?: Family[];
+};
+
+function formatCnicInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 13);
+  if (digits.length <= 5) return digits;
+  if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
+}
+
+function formatPhoneInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 11);
+  if (digits.length <= 4) return digits;
+  return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+}
+
+function statusLabel(status: Status): string {
+  if (status === "eligible") return "Eligible";
+  if (status === "review") return "Review";
+  return "Not Eligible";
+}
+
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function extractFamilies(data: unknown): Family[] {
+  if (!data || typeof data !== "object") return [];
+  const parsed = data as SavedDataShape;
+  return Array.isArray(parsed.families) ? parsed.families : [];
+}
+
 export default function Home() {
+  const [desk, setDesk] = useState(() => createRationDesk());
+  const [families, setFamilies] = useState<Family[]>([]);
+
+  const [name, setName] = useState("");
+  const [cnic, setCnic] = useState("");
+  const [phone, setPhone] = useState("");
+  const [area, setArea] = useState<string>(AREAS[0]);
+  const [members, setMembers] = useState("");
+  const [income, setIncome] = useState("");
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const restored = createRationDesk(saved);
+      setDesk(restored);
+      setFamilies(extractFamilies(restored.getData()));
+    } catch {
+      // Ignore corrupted localStorage data and start with an empty desk
+    }
+  }, []);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const parsedMembers = members.trim() === "" ? NaN : Number(members);
+    const parsedIncome = income.trim() === "" ? NaN : Number(income);
+    const cleanPhone = phone.replace(/-/g, "");
+
+    const result = desk.registerFamily({
+      name,
+      cnic,
+      phone: cleanPhone,
+      area,
+      members: parsedMembers,
+      income: parsedIncome,
+    });
+
+    if (!result.ok) {
+      setFeedback({ type: "error", message: result.error });
+      return;
+    }
+
+    const updatedData = desk.getData();
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedData));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    setFamilies(extractFamilies(updatedData));
+    setFeedback({
+      type: result.status,
+      message: `Family registered (${maskCnic(cnic)}). Status: ${statusLabel(result.status)}.`,
+    });
+
+    setName("");
+    setCnic("");
+    setPhone("");
+    setArea(AREAS[0]);
+    setMembers("");
+    setIncome("");
+  }
+
+  const eligibleCount = families.filter((f) => f.status === "eligible").length;
+  const reviewCount = families.filter((f) => f.status === "review").length;
+  const notEligibleCount = families.filter((f) => f.status === "not_eligible").length;
+
+  const filteredFamilies = families.filter((family) => {
+    const matchesStatus = statusFilter === "all" || family.status === statusFilter;
+    const query = searchQuery.trim().toLowerCase();
+    const matchesQuery =
+      query === "" ||
+      family.name.toLowerCase().includes(query) ||
+      family.area.toLowerCase().includes(query);
+    return matchesStatus && matchesQuery;
+  });
+
   return (
-    <main>
-      <h1>Ration Desk</h1>
-      <p>Not built yet. First write AGENTS.md, then the spec for your first feature.</p>
-    </main>
+    <>
+      <div className="top-stripe" />
+      <header className="navbar">
+        <div className="navbar-inner">
+          <div className="brand">
+            <div className="brand-mark" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
+                <path d="M12 22V12" />
+                <path d="M3 7l9 5 9-5" />
+              </svg>
+            </div>
+            <div>
+              <h1 className="brand-title">
+                Ration <span>Desk</span>
+              </h1>
+              <p className="brand-subtitle">Karachi Welfare Distribution Portal</p>
+            </div>
+          </div>
+
+          <span className="desk-pill">
+            <span className="desk-pill-dot" />
+            Families Module
+          </span>
+        </div>
+      </header>
+
+      <main className="container">
+        <section className="stats-grid" aria-label="Family summary">
+          <div className="stat-card">
+            <p className="stat-label">Total Families</p>
+            <p className="stat-value">{families.length}</p>
+          </div>
+          <div className="stat-card stat-card-green">
+            <p className="stat-label">Eligible</p>
+            <p className="stat-value">{eligibleCount}</p>
+          </div>
+          <div className="stat-card stat-card-amber">
+            <p className="stat-label">Supervisor Review</p>
+            <p className="stat-value">{reviewCount}</p>
+          </div>
+          <div className="stat-card stat-card-red">
+            <p className="stat-label">Not Eligible</p>
+            <p className="stat-value">{notEligibleCount}</p>
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2>Register a Family</h2>
+              <p>Enter household details to verify eligibility for monthly ration.</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="name">Head of Family Name</label>
+                <input
+                  id="name"
+                  type="text"
+                  placeholder="e.g. Tariq Mahmood"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="cnic">CNIC</label>
+                <input
+                  id="cnic"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="42101-1234567-1"
+                  value={cnic}
+                  onChange={(e) => setCnic(formatCnicInput(e.target.value))}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="phone">Phone Number</label>
+                <input
+                  id="phone"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0300-1234567"
+                  value={phone}
+                  onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="area">Area</label>
+                <select
+                  id="area"
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                >
+                  {AREAS.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field">
+                <label htmlFor="members">Family Members</label>
+                <input
+                  id="members"
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={1}
+                  placeholder="1 to 20"
+                  value={members}
+                  onChange={(e) => setMembers(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="income">Monthly Family Income (Rs)</label>
+                <input
+                  id="income"
+                  type="number"
+                  min={1000}
+                  step={1}
+                  placeholder="e.g. 24000"
+                  value={income}
+                  onChange={(e) => setIncome(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <button type="submit" className="btn-primary">
+                Register Family
+              </button>
+            </div>
+
+            {feedback && (
+              <div
+                role="status"
+                className={`banner ${
+                  feedback.type === "error"
+                    ? "banner-error"
+                    : `banner-${feedback.type}`
+                }`}
+              >
+                {feedback.message}
+              </div>
+            )}
+          </form>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2>Registered Families</h2>
+              <p>CNIC numbers are automatically masked for privacy.</p>
+            </div>
+          </div>
+
+          <div className="toolbar">
+            <input
+              type="search"
+              className="search-input"
+              placeholder="Search by name or area..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <div className="filter-pills" role="group" aria-label="Filter by status">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "eligible", label: "Eligible" },
+                  { id: "review", label: "Review" },
+                  { id: "not_eligible", label: "Not Eligible" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`filter-pill ${
+                    statusFilter === tab.id ? "filter-pill-active" : ""
+                  }`}
+                  onClick={() => setStatusFilter(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredFamilies.length === 0 ? (
+            <p className="empty-state">
+              {families.length === 0
+                ? "No families registered yet. Use the form above to add the first family."
+                : "No registered families match your current filter."}
+            </p>
+          ) : (
+            <div className="table-wrap">
+              <table className="families-table">
+                <thead>
+                  <tr>
+                    <th>Head of Family</th>
+                    <th>CNIC</th>
+                    <th>Phone</th>
+                    <th>Area</th>
+                    <th>Members</th>
+                    <th>Monthly Income</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredFamilies.map((family) => (
+                    <tr key={family.cnic}>
+                      <td>
+                        <div className="name-cell">
+                          <span className="avatar" aria-hidden="true">
+                            {getInitials(family.name)}
+                          </span>
+                          <span>{family.name}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="cnic-chip">{maskCnic(family.cnic)}</span>
+                      </td>
+                      <td className="mono">{formatPhoneInput(family.phone)}</td>
+                      <td>
+                        <span className="area-tag">{family.area}</span>
+                      </td>
+                      <td>{family.members}</td>
+                      <td>Rs {family.income.toLocaleString()}</td>
+                      <td>
+                        <span className={`badge badge-${family.status}`}>
+                          {statusLabel(family.status)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </main>
+    </>
   );
 }
