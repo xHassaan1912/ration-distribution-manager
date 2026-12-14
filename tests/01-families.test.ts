@@ -196,4 +196,47 @@ describe("Feature 01: Families", () => {
       expect(restored.getFamily("42101-1234567-1")?.name).toBe("Tariq Mahmood");
     });
   });
+
+  describe("R8: Eligibility status", () => {
+    it("R8-a: marks exact Rs 8,000 per person and minimum Rs 1,000 as eligible", () => {
+      const desk = createRationDesk();
+      const res8000 = desk.registerFamily(
+        validFamily({ cnic: "42101-1000001-1", members: 4, income: 32000 })
+      );
+      expect(res8000).toEqual({ ok: true, status: "eligible" });
+      expect(desk.getFamily("42101-1000001-1")?.status).toBe("eligible");
+
+      const res1000 = desk.registerFamily(
+        validFamily({ cnic: "42101-1000002-1", members: 1, income: 1000 })
+      );
+      expect(res1000).toEqual({ ok: true, status: "eligible" });
+    });
+
+    it("R8-b: marks Rs 8,000.33 per person (24,001 / 3) as review without rounding", () => {
+      const desk = createRationDesk();
+      const res = desk.registerFamily(
+        validFamily({ cnic: "42101-1000003-1", members: 3, income: 24001 })
+      );
+      expect(res).toEqual({ ok: true, status: "review" });
+      expect(desk.getFamily("42101-1000003-1")?.status).toBe("review");
+    });
+
+    it("R8-c: marks exact Rs 12,000 per person (36,000 / 3) as review", () => {
+      const desk = createRationDesk();
+      const res = desk.registerFamily(
+        validFamily({ cnic: "42101-1000004-1", members: 3, income: 36000 })
+      );
+      expect(res).toEqual({ ok: true, status: "review" });
+      expect(desk.getFamily("42101-1000004-1")?.status).toBe("review");
+    });
+
+    it("R8-d: marks Rs 12,000.33 per person (36,001 / 3) as not_eligible", () => {
+      const desk = createRationDesk();
+      const res = desk.registerFamily(
+        validFamily({ cnic: "42101-1000005-1", members: 3, income: 36001 })
+      );
+      expect(res).toEqual({ ok: true, status: "not_eligible" });
+      expect(desk.getFamily("42101-1000005-1")?.status).toBe("not_eligible");
+    });
+  });
 });
