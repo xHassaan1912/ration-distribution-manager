@@ -1,18 +1,14 @@
 # AGENTS.md: rules for AI in this project
 
-<!-- HOW TO FILL THIS FILE
-Write short, clear rules. AI reads this file before every task.
-Replace every "Write here" line. Look at the assignment, Part 6, for examples.
-Write rules about HOW to work. Do not write features here: features go in specs. -->
-
 ## 1. About the project
-<!-- 2 or 3 lines: what is this app, and who uses it? -->
-Write here
+Ration Desk is a simple web app for a welfare desk in Karachi. Volunteers use it to register families, track ration stock, hand out monthly ration, and view monthly reports, while a supervisor handles difficult cases.
 
 ## 2. Tech and folders
-<!-- Which tools? Which folder holds what? -->
 - Next.js (App Router) with TypeScript. Tests with Vitest.
-- Write here: what goes in app/, lib/, tests/ and specs/
+- `app/`: Pages, UI components, styles, and browser storage only. No business rules here.
+- `lib/`: Business rules only (`lib/ration-desk.ts`). No React, no `localStorage`, no database code.
+- `tests/`: Vitest unit tests (keep `tests/setup.test.ts`; add one test file per feature).
+- `specs/`: One folder per feature with `spec.md`, `plan.md`, and `tasks.md`.
 
 ## 3. Commands
 - Install: `npm install`
@@ -21,28 +17,37 @@ Write here
 - Check the build: `npm run build`
 
 ## 4. How we work
-<!-- The order AI must follow. Example: read the spec first, one task at a time, stop after each task. -->
-- Write here
+- Read `AGENTS.md` and the feature's `spec.md`, `plan.md`, and `tasks.md` before writing code.
+- Build features in the order listed in `CLIENT-BRIEF.md`.
+- Do one task at a time from `tasks.md`, then stop and check before starting the next.
+- Never guess missing rules; ask first and write the confirmed answer in `spec.md`.
 
 ## 5. Code rules
-<!-- Example: keep business rules in lib/ only. Small functions. Simple names. -->
-- Write here
+- Keep all business rules in `lib/` only; keep `app/` for display and user input.
+- Write small functions with simple, clear names.
 
 ## 6. Testing rules
-<!-- Example: every rule in the spec has a test. Never delete or skip a test to make it pass. -->
-- Write here
+- Every acceptance criterion in `spec.md` must have a Vitest test named with its ID.
+- Test both normal cases and edge cases for every rule.
+- Never delete, weaken, or skip a test to make it pass.
+- Do not edit `tests/setup.test.ts` or `.github/workflows/tests.yml`.
 
 ## 7. Git rules
-<!-- Example: one branch per feature. Never push straight to main. Commit message style. -->
-- Write here
+- Use one branch per feature or setup task; never commit or push straight to `main`.
+- Commit after every completed task with a short, clear message.
+- Open a Pull Request using `.github/pull_request_template.md` and wait for the green check before merging.
 
 ## 8. Safety and data
-<!-- Example: made-up data only. Never show a full CNIC. Ask before installing a package or deleting a file. -->
-- Write here
+- Use made-up data only (names, CNICs, phone numbers); never use real people's details.
+- Never show a full CNIC on screen; always mask it with `maskCnic()`.
+- Never commit secrets, passwords, API keys, or `.env` files.
+- Ask before deleting any file or installing any package.
 
 ## 9. A task is done when
-<!-- Your checklist. Example: tests pass, build passes, tasks.md ticked. -->
-- Write here
+- The code matches `spec.md` and `plan.md`.
+- `npm test` and `npm run build` both pass with no errors.
+- The change is checked in the browser (`npm run dev`) when UI is touched.
+- The task is ticked off in `tasks.md`.
 
 ## 10. Function names (do not change)
 The lead's tests use these. They are written in `lib/ration-desk.ts`.
