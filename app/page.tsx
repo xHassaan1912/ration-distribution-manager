@@ -144,7 +144,6 @@ export default function Home() {
                 value={cnic}
                 onChange={(e) => setCnic(formatCnicInput(e.target.value))}
               />
-              <span className="field-hint">Dashes are added automatically as you type.</span>
             </div>
 
             <div className="field">
@@ -157,7 +156,6 @@ export default function Home() {
                 value={phone}
                 onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
               />
-              <span className="field-hint">11 digits starting with 03 (dash added automatically).</span>
             </div>
 
             <div className="field">
