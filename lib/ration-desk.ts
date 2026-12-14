@@ -87,6 +87,12 @@ function validateFamilyInput(input: FamilyInput): string | null {
   return null;
 }
 
+function computeEligibilityStatus(income: number, members: number): Status {
+  if (income <= 8000 * members) return "eligible";
+  if (income <= 12000 * members) return "review";
+  return "not_eligible";
+}
+
 function loadSavedFamilies(saved?: DeskData): Family[] {
   if (!saved || typeof saved !== "object") return [];
   const state = saved as SavedDeskState;
@@ -110,7 +116,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
         return { ok: false, error: "A family with this CNIC is already registered." };
       }
 
-      const status: Status = "eligible";
+      const status = computeEligibilityStatus(input.income, input.members);
       families.push({
         ...input,
         name: input.name.trim(),
