@@ -4,7 +4,7 @@
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R11, R12, R15): Write tests for initial stock, `addStock()` validation, accumulation, isolation, and `getData()` persistence | Files: tests/02-stock.test.ts | Done when: new tests run and fail
+- [x] 1 (R11, R12, R15): Write tests for initial stock, `addStock()` validation, accumulation, isolation, and `getData()` persistence | Files: tests/02-stock.test.ts | Done when: new tests run and fail
 - [ ] 2 (R11, R12, R15): Build `getStock()`, `addStock()`, and stock persistence in `createRationDesk()` / `getData()` | Files: lib/ration-desk.ts | Done when: task 1 tests pass
 - [ ] 3 (R13, R14): Write tests for `getLowStockItems()` at 0, exact 1 Large package threshold, and above threshold | Files: tests/02-stock.test.ts | Done when: new tests run and fail
 - [ ] 4 (R13, R14): Build package constants and `getLowStockItems()` | Files: lib/ration-desk.ts | Done when: task 3 tests pass
