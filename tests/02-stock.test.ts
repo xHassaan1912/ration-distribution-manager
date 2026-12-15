@@ -129,4 +129,44 @@ describe("Feature 02: Stock", () => {
       });
     });
   });
+
+  describe("R13 & R14: Low stock warnings (1 Large package threshold)", () => {
+    it("R14-a: new desk (all items at 0) reports all 5 items as running low in ITEMS order", () => {
+      const desk = createRationDesk();
+      expect(desk.getLowStockItems()).toEqual(["flour", "rice", "sugar", "oil", "daal"]);
+    });
+
+    it("R13-a / R14-b: items exactly at 1 Large package threshold (20, 10, 4, 4, 4) are still running low", () => {
+      const desk = createRationDesk();
+      desk.addStock("flour", 20);
+      desk.addStock("rice", 10);
+      desk.addStock("sugar", 4);
+      desk.addStock("oil", 4);
+      desk.addStock("daal", 4);
+
+      expect(desk.getLowStockItems()).toEqual(["flour", "rice", "sugar", "oil", "daal"]);
+    });
+
+    it("R14-c: items above 1 Large package threshold (21, 11, 5, 5, 5) are not running low", () => {
+      const desk = createRationDesk();
+      desk.addStock("flour", 21);
+      desk.addStock("rice", 11);
+      desk.addStock("sugar", 5);
+      desk.addStock("oil", 5);
+      desk.addStock("daal", 5);
+
+      expect(desk.getLowStockItems()).toEqual([]);
+    });
+
+    it("R14-c edge: mixed stock returns only low items in ITEMS order", () => {
+      const desk = createRationDesk();
+      desk.addStock("flour", 50); // healthy
+      desk.addStock("rice", 10);  // low (at threshold)
+      desk.addStock("sugar", 5);  // healthy
+      desk.addStock("oil", 3);    // low (below threshold)
+      desk.addStock("daal", 20);  // healthy
+
+      expect(desk.getLowStockItems()).toEqual(["rice", "oil"]);
+    });
+  });
 });
