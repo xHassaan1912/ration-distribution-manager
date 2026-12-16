@@ -61,6 +61,27 @@ export function maskCnic(cnic: string): string {
 const CNIC_REGEX = /^\d{5}-\d{7}-\d$/;
 const PHONE_REGEX = /^03\d{9}$/;
 
+const SMALL_PACKAGE: Record<Item, number> = {
+  flour: 10,
+  rice: 5,
+  sugar: 2,
+  oil: 2,
+  daal: 2,
+};
+
+const LARGE_PACKAGE: Record<Item, number> = {
+  flour: 20,
+  rice: 10,
+  sugar: 4,
+  oil: 4,
+  daal: 4,
+};
+
+export const PACKAGES = {
+  small: SMALL_PACKAGE,
+  large: LARGE_PACKAGE,
+} as const;
+
 type SavedDeskState = {
   families?: Family[];
   stock?: Partial<Record<Item, unknown>>;
@@ -174,7 +195,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
     },
 
     getLowStockItems(): Item[] {
-      throw new Error("Not built yet");
+      return ITEMS.filter((item) => stock[item] <= LARGE_PACKAGE[item]);
     },
 
     distribute(): Result<{ slip: string; package: Record<Item, number> }> {
