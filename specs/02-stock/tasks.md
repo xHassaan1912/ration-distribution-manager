@@ -9,4 +9,4 @@
 - [x] 3 (R13, R14): Write tests for `getLowStockItems()` at 0, exact 1 Large package threshold, and above threshold | Files: tests/02-stock.test.ts | Done when: new tests run and fail
 - [x] 4 (R13, R14): Build package constants and `getLowStockItems()` | Files: lib/ration-desk.ts | Done when: task 3 tests pass
 - [x] 5 (R11–R15): Build Stock UI tab (live 5-item inventory cards, low-stock warning banner/badges, Add Stock form, and Small/Large package guide) with `localStorage` persistence | Files: app/page.tsx, app/globals.css | Done when: adding stock, validation errors, low-stock warnings, and refresh persistence all work in the browser (`npm run dev`)
-- [ ] Last: run `npm test` and `npm run build`, set `specs/02-stock/spec.md` status to Done | Done when: both are green
+- [x] Last: run `npm test` and `npm run build`, set `specs/02-stock/spec.md` status to Done | Done when: both are green
