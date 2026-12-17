@@ -7,6 +7,7 @@ import {
   PACKAGES,
   createRationDesk,
   maskCnic,
+  type DistributionRecord,
   type Family,
   type Item,
   type Status,
@@ -14,7 +15,7 @@ import {
 
 const STORAGE_KEY = "ration-desk-data";
 
-type ActiveTab = "families" | "stock";
+type ActiveTab = "families" | "stock" | "distribution";
 type FilterStatus = "all" | Status;
 
 type Feedback =
@@ -27,8 +28,20 @@ type StockFeedback =
   | { type: "success"; message: string }
   | null;
 
+type DistributionFeedback =
+  | { type: "error"; message: string }
+  | {
+      type: "success";
+      slip: string;
+      maskedCnic: string;
+      packageLabel: string;
+      date: string;
+    }
+  | null;
+
 type SavedDataShape = {
   families?: Family[];
+  distributions?: DistributionRecord[];
 };
 
 const ITEM_META: Record<Item, { label: string; unit: string }> = {
@@ -71,6 +84,24 @@ function extractFamilies(data: unknown): Family[] {
   return Array.isArray(parsed.families) ? parsed.families : [];
 }
 
+function extractDistributions(data: unknown): DistributionRecord[] {
+  if (!data || typeof data !== "object") return [];
+  const parsed = data as SavedDataShape;
+  return Array.isArray(parsed.distributions) ? parsed.distributions : [];
+}
+
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function packageSizeLabel(pkg: Record<Item, number>): "Small" | "Large" {
+  return pkg.flour === PACKAGES.large.flour ? "Large" : "Small";
+}
+
 export default function Home() {
   const [desk, setDesk] = useState(() => createRationDesk());
   const [activeTab, setActiveTab] = useState<ActiveTab>("families");
@@ -79,6 +110,7 @@ export default function Home() {
   const [lowStockItems, setLowStockItems] = useState<Item[]>(() =>
     createRationDesk().getLowStockItems()
   );
+  const [distributions, setDistributions] = useState<DistributionRecord[]>([]);
 
   const [name, setName] = useState("");
   const [cnic, setCnic] = useState("");
@@ -92,19 +124,26 @@ export default function Home() {
   const [stockQuantity, setStockQuantity] = useState("");
   const [stockFeedback, setStockFeedback] = useState<StockFeedback>(null);
 
+  const [distCnic, setDistCnic] = useState("");
+  const [distDate, setDistDate] = useState("");
+  const [distFeedback, setDistFeedback] = useState<DistributionFeedback>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
 
   useEffect(() => {
+    setDistDate(getTodayIsoDate());
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
       const restored = createRationDesk(saved);
+      const restoredData = restored.getData();
       setDesk(restored);
-      setFamilies(extractFamilies(restored.getData()));
+      setFamilies(extractFamilies(restoredData));
       setStock(restored.getStock());
       setLowStockItems(restored.getLowStockItems());
+      setDistributions(extractDistributions(restoredData));
     } catch {
       // Ignore corrupted localStorage data and start with an empty desk
     }
@@ -179,6 +218,31 @@ export default function Home() {
     setStockQuantity("");
   }
 
+  function handleDistribute(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const result = desk.distribute(distCnic, distDate);
+    if (!result.ok) {
+      setDistFeedback({ type: "error", message: result.error });
+      return;
+    }
+
+    const updatedData = desk.getData();
+    persistDeskData(updatedData);
+    setStock(desk.getStock());
+    setLowStockItems(desk.getLowStockItems());
+    setDistributions(extractDistributions(updatedData));
+
+    setDistFeedback({
+      type: "success",
+      slip: result.slip,
+      maskedCnic: maskCnic(distCnic),
+      packageLabel: packageSizeLabel(result.package),
+      date: distDate,
+    });
+    setDistCnic("");
+  }
+
   const eligibleCount = families.filter((f) => f.status === "eligible").length;
   const reviewCount = families.filter((f) => f.status === "review").length;
   const notEligibleCount = families.filter((f) => f.status === "not_eligible").length;
@@ -234,6 +298,14 @@ export default function Home() {
                   {lowStockItems.length} low
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === "distribution" ? "nav-tab-active" : ""}`}
+              onClick={() => setActiveTab("distribution")}
+            >
+              Distribution
+              <span className="nav-tab-count">{distributions.length}</span>
             </button>
           </nav>
         </div>
@@ -462,7 +534,7 @@ export default function Home() {
           )}
         </section>
           </>
-        ) : (
+        ) : activeTab === "stock" ? (
           <>
             {lowStockItems.length > 0 && (
               <div className="low-stock-banner" role="alert">
@@ -607,6 +679,137 @@ export default function Home() {
                   </tbody>
                 </table>
               </div>
+            </section>
+          </>
+        ) : (
+          <>
+            {lowStockItems.length > 0 && (
+              <div className="low-stock-banner" role="alert">
+                <strong>Low Stock Alert:</strong>{" "}
+                {lowStockItems.map((item) => ITEM_META[item].label).join(", ")}{" "}
+                {lowStockItems.length === 1 ? "is" : "are"} running low. Make sure enough stock is
+                available before handing out ration.
+              </div>
+            )}
+
+            <section className="card">
+              <div className="card-header">
+                <div>
+                  <h2>Distribute Monthly Ration</h2>
+                  <p>
+                    Enter an eligible family&apos;s CNIC and distribution date to issue their monthly
+                    package and slip number.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleDistribute} noValidate>
+                <div className="form-grid">
+                  <div className="field">
+                    <label htmlFor="dist-cnic">Family CNIC</label>
+                    <input
+                      id="dist-cnic"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="42101-1234567-1"
+                      value={distCnic}
+                      onChange={(e) => setDistCnic(formatCnicInput(e.target.value))}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="dist-date">Distribution Date</label>
+                    <input
+                      id="dist-date"
+                      type="date"
+                      value={distDate}
+                      onChange={(e) => setDistDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-actions">
+                  <button type="submit" className="btn-primary">
+                    Hand Out Ration
+                  </button>
+                </div>
+
+                {distFeedback &&
+                  (distFeedback.type === "error" ? (
+                    <div role="status" className="banner banner-error">
+                      {distFeedback.message}
+                    </div>
+                  ) : (
+                    <div role="status" className="banner banner-eligible">
+                      <span>
+                        Ration issued! Slip{" "}
+                        <strong className="slip-inline">{distFeedback.slip}</strong> for{" "}
+                        {distFeedback.maskedCnic} ({distFeedback.packageLabel} package on{" "}
+                        {distFeedback.date}).
+                      </span>
+                    </div>
+                  ))}
+              </form>
+            </section>
+
+            <section className="card">
+              <div className="card-header">
+                <div>
+                  <h2>Recent Distributions</h2>
+                  <p>Every issued ration slip with masked CNICs for privacy.</p>
+                </div>
+              </div>
+
+              {distributions.length === 0 ? (
+                <p className="empty-state">
+                  No ration has been distributed yet. Use the form above to issue the first slip.
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="families-table">
+                    <thead>
+                      <tr>
+                        <th>Slip No.</th>
+                        <th>Date</th>
+                        <th>Head of Family</th>
+                        <th>CNIC</th>
+                        <th>Area</th>
+                        <th>Package</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...distributions].reverse().map((record) => {
+                        const fam = families.find((f) => f.cnic === record.cnic);
+                        const pkgLabel = packageSizeLabel(record.package);
+                        return (
+                          <tr key={record.slip}>
+                            <td>
+                              <span className="slip-chip">{record.slip}</span>
+                            </td>
+                            <td className="mono">{record.date}</td>
+                            <td>{fam ? fam.name : "Registered Family"}</td>
+                            <td>
+                              <span className="cnic-chip">{maskCnic(record.cnic)}</span>
+                            </td>
+                            <td>
+                              <span className="area-tag">{fam ? fam.area : "—"}</span>
+                            </td>
+                            <td>
+                              <span
+                                className={`area-tag ${
+                                  pkgLabel === "Large" ? "area-tag-green" : ""
+                                }`}
+                              >
+                                {pkgLabel}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
           </>
         )}

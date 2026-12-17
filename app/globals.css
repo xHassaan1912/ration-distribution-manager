@@ -619,6 +619,20 @@ body {
   color: #365f0e;
 }
 
+.slip-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  font-weight: 700;
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-dark);
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+
+.slip-inline {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 @media (max-width: 640px) {
   .navbar-inner {
     flex-direction: column;

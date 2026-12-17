@@ -60,6 +60,7 @@ export function maskCnic(cnic: string): string {
 
 const CNIC_REGEX = /^\d{5}-\d{7}-\d$/;
 const PHONE_REGEX = /^03\d{9}$/;
+const DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const SMALL_PACKAGE: Record<Item, number> = {
   flour: 10,
@@ -82,9 +83,18 @@ export const PACKAGES = {
   large: LARGE_PACKAGE,
 } as const;
 
+export type DistributionRecord = {
+  slip: string;
+  cnic: string;
+  date: string;
+  month: string;
+  package: Record<Item, number>;
+};
+
 type SavedDeskState = {
   families?: Family[];
   stock?: Partial<Record<Item, unknown>>;
+  distributions?: DistributionRecord[];
 };
 
 function validateFamilyInput(input: FamilyInput): string | null {
@@ -147,6 +157,39 @@ function loadSavedStock(saved?: DeskData): Record<Item, number> {
   return stock;
 }
 
+function loadSavedDistributions(saved?: DeskData): DistributionRecord[] {
+  if (!saved || typeof saved !== "object") return [];
+  const state = saved as SavedDeskState;
+  if (!Array.isArray(state.distributions)) return [];
+  return state.distributions.map((record) => ({
+    ...record,
+    package: { ...record.package },
+  }));
+}
+
+function isValidDate(date: string): boolean {
+  if (typeof date !== "string") return false;
+  const match = DATE_REGEX.exec(date);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
+function getPackageForMembers(members: number): Record<Item, number> {
+  return { ...(members <= 4 ? SMALL_PACKAGE : LARGE_PACKAGE) };
+}
+
+function formatSlipNumber(sequence: number): string {
+  return `SLIP-${String(sequence).padStart(3, "0")}`;
+}
+
 /**
  * Makes a desk. With saved data (from getData), it continues from that data.
  * Each desk keeps its own data: two desks never share families, stock or slips.
@@ -154,6 +197,7 @@ function loadSavedStock(saved?: DeskData): Record<Item, number> {
 export function createRationDesk(saved?: DeskData): RationDesk {
   const families: Family[] = loadSavedFamilies(saved);
   const stock: Record<Item, number> = loadSavedStock(saved);
+  const distributions: DistributionRecord[] = loadSavedDistributions(saved);
 
   return {
     registerFamily(input: FamilyInput): Result<{ status: Status }> {
@@ -198,8 +242,58 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return ITEMS.filter((item) => stock[item] <= LARGE_PACKAGE[item]);
     },
 
-    distribute(): Result<{ slip: string; package: Record<Item, number> }> {
-      throw new Error("Not built yet");
+    distribute(
+      cnic: string,
+      date: string
+    ): Result<{ slip: string; package: Record<Item, number> }> {
+      if (!isValidDate(date)) {
+        return { ok: false, error: "Date must be a valid YYYY-MM-DD calendar date." };
+      }
+
+      const family = families.find((f) => f.cnic === cnic);
+      if (!family) {
+        return { ok: false, error: "This CNIC is not registered." };
+      }
+
+      if (family.status === "review") {
+        return {
+          ok: false,
+          error: "Family is pending supervisor review and cannot receive ration yet.",
+        };
+      }
+
+      if (family.status === "not_eligible") {
+        return { ok: false, error: "Family is not eligible for monthly ration." };
+      }
+
+      const month = date.slice(0, 7);
+      if (distributions.some((d) => d.cnic === cnic && d.month === month)) {
+        return { ok: false, error: "This family has already received ration this month." };
+      }
+
+      const rationPackage = getPackageForMembers(family.members);
+      const shortItem = ITEMS.find((item) => stock[item] < rationPackage[item]);
+      if (shortItem) {
+        return {
+          ok: false,
+          error: `Not enough ${shortItem} in stock for this package.`,
+        };
+      }
+
+      for (const item of ITEMS) {
+        stock[item] -= rationPackage[item];
+      }
+
+      const slip = formatSlipNumber(distributions.length + 1);
+      distributions.push({
+        slip,
+        cnic,
+        date,
+        month,
+        package: { ...rationPackage },
+      });
+
+      return { ok: true, slip, package: { ...rationPackage } };
     },
 
     getMonthlyReport(): MonthlyReport {
@@ -210,6 +304,10 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return {
         families: families.map((family) => ({ ...family })),
         stock: { ...stock },
+        distributions: distributions.map((record) => ({
+          ...record,
+          package: { ...record.package },
+        })),
       };
     },
   };
