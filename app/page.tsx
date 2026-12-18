@@ -6,6 +6,7 @@ import {
   ITEMS,
   PACKAGES,
   createRationDesk,
+  formatMonthlyReportCsv,
   maskCnic,
   type DistributionRecord,
   type Family,
@@ -15,7 +16,7 @@ import {
 
 const STORAGE_KEY = "ration-desk-data";
 
-type ActiveTab = "families" | "stock" | "distribution";
+type ActiveTab = "families" | "stock" | "distribution" | "report";
 type FilterStatus = "all" | Status;
 
 type Feedback =
@@ -128,11 +129,15 @@ export default function Home() {
   const [distDate, setDistDate] = useState("");
   const [distFeedback, setDistFeedback] = useState<DistributionFeedback>(null);
 
+  const [reportMonth, setReportMonth] = useState("");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
 
   useEffect(() => {
-    setDistDate(getTodayIsoDate());
+    const today = getTodayIsoDate();
+    setDistDate(today);
+    setReportMonth(today.slice(0, 7));
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
@@ -243,6 +248,25 @@ export default function Home() {
     setDistCnic("");
   }
 
+  const monthlyReport = desk.getMonthlyReport(reportMonth);
+  const totalStockUnitsUsed = ITEMS.reduce(
+    (sum, item) => sum + monthlyReport.stockUsed[item],
+    0
+  );
+
+  function handleDownloadCsv() {
+    const csv = formatMonthlyReportCsv(reportMonth, monthlyReport, families);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `ration-report-${reportMonth || "monthly"}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   const eligibleCount = families.filter((f) => f.status === "eligible").length;
   const reviewCount = families.filter((f) => f.status === "review").length;
   const notEligibleCount = families.filter((f) => f.status === "not_eligible").length;
@@ -306,6 +330,13 @@ export default function Home() {
             >
               Distribution
               <span className="nav-tab-count">{distributions.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === "report" ? "nav-tab-active" : ""}`}
+              onClick={() => setActiveTab("report")}
+            >
+              Report
             </button>
           </nav>
         </div>
@@ -681,7 +712,7 @@ export default function Home() {
               </div>
             </section>
           </>
-        ) : (
+        ) : activeTab === "distribution" ? (
           <>
             {lowStockItems.length > 0 && (
               <div className="low-stock-banner" role="alert">
@@ -803,6 +834,167 @@ export default function Home() {
                                 {pkgLabel}
                               </span>
                             </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            <section className="card">
+              <div className="report-controls">
+                <div>
+                  <h2>Monthly Ration Report</h2>
+                  <p>View families served, area totals, stock usage, and unserved eligible families.</p>
+                </div>
+
+                <div className="report-actions">
+                  <div className="field report-month-field">
+                    <label htmlFor="report-month">Select Month</label>
+                    <input
+                      id="report-month"
+                      type="month"
+                      value={reportMonth}
+                      onChange={(e) => setReportMonth(e.target.value)}
+                    />
+                  </div>
+                  <button type="button" className="btn-primary" onClick={handleDownloadCsv}>
+                    Download CSV
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section className="stats-grid" aria-label="Monthly report summary">
+              <div className="stat-card stat-card-green">
+                <p className="stat-label">Families Served ({reportMonth || "—"})</p>
+                <p className="stat-value">{monthlyReport.familiesServed}</p>
+              </div>
+              <div className="stat-card stat-card-amber">
+                <p className="stat-label">Eligible Not Served</p>
+                <p className="stat-value">{monthlyReport.notServed.length}</p>
+              </div>
+              <div className="stat-card">
+                <p className="stat-label">Total Stock Units Used</p>
+                <p className="stat-value">{totalStockUnitsUsed}</p>
+              </div>
+            </section>
+
+            <div className="report-grid">
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2>Families Served by Area</h2>
+                    <p>Every Karachi area is listed, including areas with 0.</p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table className="families-table">
+                    <thead>
+                      <tr>
+                        <th>Area</th>
+                        <th>Families Served</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {AREAS.map((areaName) => (
+                        <tr key={areaName}>
+                          <td>
+                            <span className="area-tag">{areaName}</span>
+                          </td>
+                          <td>
+                            <strong>{monthlyReport.byArea[areaName]}</strong>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="card-header">
+                  <div>
+                    <h2>Stock Used This Month</h2>
+                    <p>Total quantity distributed for each of the 5 ration items.</p>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table className="families-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th>Quantity Used</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ITEMS.map((item) => (
+                        <tr key={item}>
+                          <td>{ITEM_META[item].label}</td>
+                          <td>
+                            <strong>
+                              {monthlyReport.stockUsed[item]} {ITEM_META[item].unit}
+                            </strong>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <section className="card">
+              <div className="card-header">
+                <div>
+                  <h2>Eligible Families Not Served ({reportMonth || "—"})</h2>
+                  <p>Listed in registration order with masked CNICs for follow-up.</p>
+                </div>
+              </div>
+
+              {monthlyReport.notServed.length === 0 ? (
+                <p className="empty-state">
+                  {eligibleCount === 0
+                    ? "No eligible families are registered yet."
+                    : "All registered eligible families have received ration for this month."}
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="families-table">
+                    <thead>
+                      <tr>
+                        <th>Head of Family</th>
+                        <th>CNIC</th>
+                        <th>Phone</th>
+                        <th>Area</th>
+                        <th>Members</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {monthlyReport.notServed.map((cnicKey) => {
+                        const fam = families.find((f) => f.cnic === cnicKey);
+                        return (
+                          <tr key={cnicKey}>
+                            <td>
+                              <div className="name-cell">
+                                <span className="avatar" aria-hidden="true">
+                                  {getInitials(fam ? fam.name : "?")}
+                                </span>
+                                <span>{fam ? fam.name : "Eligible Family"}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="cnic-chip">{maskCnic(cnicKey)}</span>
+                            </td>
+                            <td className="mono">{fam ? formatPhoneInput(fam.phone) : "—"}</td>
+                            <td>
+                              <span className="area-tag">{fam ? fam.area : "—"}</span>
+                            </td>
+                            <td>{fam ? fam.members : "—"}</td>
                           </tr>
                         );
                       })}

@@ -142,6 +142,59 @@ function createEmptyStock(): Record<Item, number> {
   };
 }
 
+function createEmptyAreaCounts(): Record<Area, number> {
+  return {
+    "Naya Nazimabad": 0,
+    Orangi: 0,
+    Korangi: 0,
+    Lyari: 0,
+    Malir: 0,
+  };
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/** Formats a monthly report as CSV with masked CNICs for privacy. */
+export function formatMonthlyReportCsv(
+  month: string,
+  report: MonthlyReport,
+  families: Family[]
+): string {
+  const lines: string[] = [
+    `Month,${escapeCsvCell(month)}`,
+    `Families Served,${report.familiesServed}`,
+    "",
+    "Area,Families Served",
+    ...AREAS.map((area) => `${escapeCsvCell(area)},${report.byArea[area]}`),
+    "",
+    "Item,Quantity Used",
+    ...ITEMS.map((item) => `${escapeCsvCell(item)},${report.stockUsed[item]}`),
+    "",
+    "Eligible Families Not Served",
+    "Name,CNIC,Area,Members",
+  ];
+
+  for (const cnic of report.notServed) {
+    const family = families.find((f) => f.cnic === cnic);
+    lines.push(
+      [
+        escapeCsvCell(family?.name ?? ""),
+        escapeCsvCell(maskCnic(cnic)),
+        escapeCsvCell(family?.area ?? ""),
+        escapeCsvCell(family?.members ?? ""),
+      ].join(",")
+    );
+  }
+
+  return lines.join("\n");
+}
+
 function loadSavedStock(saved?: DeskData): Record<Item, number> {
   const stock = createEmptyStock();
   if (!saved || typeof saved !== "object") return stock;
@@ -296,8 +349,33 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       return { ok: true, slip, package: { ...rationPackage } };
     },
 
-    getMonthlyReport(): MonthlyReport {
-      throw new Error("Not built yet");
+    getMonthlyReport(month: string): MonthlyReport {
+      const monthDistributions = distributions.filter((record) => record.month === month);
+      const byArea = createEmptyAreaCounts();
+      const stockUsed = createEmptyStock();
+      const servedCnics = new Set<string>();
+
+      for (const record of monthDistributions) {
+        servedCnics.add(record.cnic);
+        const family = families.find((f) => f.cnic === record.cnic);
+        if (family && AREAS.includes(family.area as Area)) {
+          byArea[family.area as Area] += 1;
+        }
+        for (const item of ITEMS) {
+          stockUsed[item] += record.package[item];
+        }
+      }
+
+      const notServed = families
+        .filter((f) => f.status === "eligible" && !servedCnics.has(f.cnic))
+        .map((f) => f.cnic);
+
+      return {
+        familiesServed: monthDistributions.length,
+        byArea,
+        stockUsed,
+        notServed,
+      };
     },
 
     getData(): DeskData {

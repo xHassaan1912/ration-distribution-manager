@@ -633,6 +633,45 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* Monthly Report Module */
+.report-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.report-controls h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--brand-blue);
+}
+
+.report-controls p {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  color: var(--text-light);
+}
+
+.report-actions {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.report-month-field {
+  min-width: 175px;
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+}
+
 @media (max-width: 640px) {
   .navbar-inner {
     flex-direction: column;
