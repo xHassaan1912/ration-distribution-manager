@@ -4,10 +4,12 @@ import {
   canAccessModule,
   canDemoteAdmin,
   canManageStaff,
+  canReviewFamilies,
   canViewFullCnic,
   promoteToAdmin,
   sanitizeFamilyForUser,
   validateNewStaffInput,
+  validateReviewDecision,
   type DeskUser,
   type StaffPermissions,
 } from "../lib/access-control";
@@ -243,6 +245,38 @@ describe("Feature 05: Admin & Staff Portals (RBAC & CNIC Privacy)", () => {
       const safe = sanitizeFamilyForUser(sampleFamily, null);
       expect(safe.canRevealCnic).toBe(false);
       expect(safe.fullCnic).toBeUndefined();
+    });
+  });
+
+  describe("R34: Admin-only Supervisor Review queue", () => {
+    it("R34-a: Admin approving a review family resolves to eligible, rejecting resolves to not_eligible", () => {
+      const admin = makeAdmin();
+      expect(canReviewFamilies(admin)).toBe(true);
+
+      const approved = validateReviewDecision("review", "approve");
+      expect(approved).toEqual({ ok: true, nextStatus: "eligible" });
+
+      const rejected = validateReviewDecision("review", "reject");
+      expect(rejected).toEqual({ ok: true, nextStatus: "not_eligible" });
+    });
+
+    it("R34-b: Staff user (even with all permissions) and unauthenticated user cannot approve or reject review families", () => {
+      const fullStaff = makeStaff({
+        families: true,
+        stock: true,
+        distribution: true,
+        report: true,
+        viewFullCnic: true,
+      });
+
+      expect(canReviewFamilies(fullStaff)).toBe(false);
+      expect(canReviewFamilies(null)).toBe(false);
+    });
+
+    it("R34-c: refuses reviewing families not in review status or invalid decisions", () => {
+      expect(validateReviewDecision("eligible", "approve").ok).toBe(false);
+      expect(validateReviewDecision("not_eligible", "reject").ok).toBe(false);
+      expect(validateReviewDecision("review", "maybe" as "approve").ok).toBe(false);
     });
   });
 });

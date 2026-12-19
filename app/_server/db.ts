@@ -301,6 +301,23 @@ export async function insertFamilyToDb(family: Family): Promise<void> {
   });
 }
 
+export async function updateFamilyStatusInDb(
+  cnic: string,
+  nextStatus: Family["status"]
+): Promise<Family | null> {
+  return withDbRetry(async () => {
+    await ensureSchema();
+    const sql = getSql();
+    const rows = (await sql`
+      UPDATE families
+      SET status = ${nextStatus}
+      WHERE cnic = ${cnic} AND status = 'review'
+      RETURNING cnic, name, phone, area, members, income, status
+    `) as Family[];
+    return rows.length > 0 ? rows[0] : null;
+  });
+}
+
 export async function saveStockToDb(stock: Record<Item, number>): Promise<void> {
   return withDbRetry(async () => {
     await ensureSchema();

@@ -5,7 +5,9 @@ import {
   DEFAULT_STAFF_PERMISSIONS,
   canAccessModule,
   canManageStaff,
+  canReviewFamilies,
   type DeskUser,
+  type ReviewDecision,
   type SafeFamilyView,
   type StaffPermissions,
 } from "../lib/access-control";
@@ -19,7 +21,7 @@ import {
 } from "../lib/ration-desk";
 import { authClient } from "./_client/auth-client";
 
-type ActiveTab = "families" | "stock" | "distribution" | "report" | "admin";
+type ActiveTab = "families" | "stock" | "distribution" | "report" | "review" | "admin";
 type FilterStatus = "all" | Status;
 type AuthMode = "signin" | "signup";
 
@@ -143,6 +145,7 @@ function getAvailableTabs(user: DeskUser): ActiveTab[] {
   if (canAccessModule(user, "stock")) tabs.push("stock");
   if (canAccessModule(user, "distribution")) tabs.push("distribution");
   if (canAccessModule(user, "report")) tabs.push("report");
+  if (canReviewFamilies(user)) tabs.push("review");
   if (canManageStaff(user)) tabs.push("admin");
   return tabs;
 }
@@ -195,6 +198,10 @@ export default function Home() {
 
   // Report filter
   const [reportMonth, setReportMonth] = useState("");
+
+  // Supervisor Review Queue state (Admin-only)
+  const [reviewFeedback, setReviewFeedback] = useState<SimpleFeedback>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   // Admin portal state
   const [teamUsers, setTeamUsers] = useState<DeskUser[]>([]);
@@ -578,8 +585,50 @@ export default function Home() {
     }
   }
 
+  async function handleReviewDecision(
+    family: SafeFamilyView,
+    decision: ReviewDecision
+  ) {
+    if (!family.fullCnic) return;
+    setReviewFeedback(null);
+    setReviewingId(family.id);
+
+    try {
+      const res = await fetch("/api/admin/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cnic: family.fullCnic, decision }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setReviewFeedback({
+          type: "error",
+          message: data.error || "Could not submit review decision.",
+        });
+        return;
+      }
+
+      setReviewFeedback({
+        type: "success",
+        message:
+          decision === "approve"
+            ? `Approved ${data.name} (${data.maskedCnic}). Family is now Eligible for monthly ration.`
+            : `Rejected ${data.name} (${data.maskedCnic}). Family is now marked Not Eligible.`,
+      });
+      await loadDeskData(reportMonth);
+    } catch {
+      setReviewFeedback({
+        type: "error",
+        message: "Could not reach the server. Please check your connection and try again.",
+      });
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
   const eligibleCount = families.filter((f) => f.status === "eligible").length;
-  const reviewCount = families.filter((f) => f.status === "review").length;
+  const reviewFamilies = families.filter((f) => f.status === "review");
+  const reviewCount = reviewFamilies.length;
   const notEligibleCount = families.filter((f) => f.status === "not_eligible").length;
   const adminCount = teamUsers.filter((u) => u.role === "admin").length;
 
@@ -713,6 +762,20 @@ export default function Home() {
                   onClick={() => setActiveTab("report")}
                 >
                   Report
+                </button>
+              )}
+              {canReviewFamilies(currentUser) && (
+                <button
+                  type="button"
+                  className={`nav-tab ${activeTab === "review" ? "nav-tab-active" : ""}`}
+                  onClick={() => setActiveTab("review")}
+                >
+                  Review Queue
+                  {reviewCount > 0 && (
+                    <span className="nav-tab-alert" title="Families awaiting supervisor review">
+                      {reviewCount}
+                    </span>
+                  )}
                 </button>
               )}
               {canManageStaff(currentUser) && (
@@ -1602,6 +1665,119 @@ NEON_AUTH_COOKIE_SECRET=replace-with-a-random-string-of-at-least-32-characters`}
                     </section>
                   </>
                 )}
+              </>
+            ) : activeTab === "review" && canReviewFamilies(currentUser) ? (
+              <>
+                <section className="card">
+                  <div className="card-header">
+                    <div>
+                      <h2>Supervisor Review Queue</h2>
+                      <p>
+                        Families with income per person between Rs 8,001 and Rs 12,000 require
+                        Admin approval before they can receive monthly ration.
+                      </p>
+                    </div>
+                    <span className="badge badge-review">
+                      {reviewFamilies.length} Pending Review
+                    </span>
+                  </div>
+
+                  {reviewFeedback && (
+                    <div
+                      role="status"
+                      className={`banner ${
+                        reviewFeedback.type === "error" ? "banner-error" : "banner-eligible"
+                      }`}
+                      style={{ marginTop: 0, marginBottom: 18 }}
+                    >
+                      {reviewFeedback.message}
+                    </div>
+                  )}
+
+                  {reviewFamilies.length === 0 ? (
+                    <p className="empty-state">
+                      No families are currently waiting for supervisor review.
+                    </p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="families-table">
+                        <thead>
+                          <tr>
+                            <th>Head of Family</th>
+                            <th>CNIC</th>
+                            <th>Phone</th>
+                            <th>Area</th>
+                            <th>Members</th>
+                            <th>Monthly Income</th>
+                            <th>Per Person</th>
+                            <th>Decision</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reviewFamilies.map((family) => {
+                            const perPerson = family.income / family.members;
+                            const perPersonText = Number.isInteger(perPerson)
+                              ? perPerson.toLocaleString()
+                              : perPerson.toLocaleString(undefined, {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                });
+                            const busy = reviewingId === family.id;
+                            return (
+                              <tr key={family.id}>
+                                <td>
+                                  <div className="name-cell">
+                                    <span className="avatar" aria-hidden="true">
+                                      {getInitials(family.name)}
+                                    </span>
+                                    <span>{family.name}</span>
+                                  </div>
+                                </td>
+                                <td>
+                                  {renderCnicCell(
+                                    `rev-${family.id}`,
+                                    family.maskedCnic,
+                                    family.canRevealCnic,
+                                    family.fullCnic
+                                  )}
+                                </td>
+                                <td className="mono">{formatPhoneInput(family.phone)}</td>
+                                <td>
+                                  <span className="area-tag">{family.area}</span>
+                                </td>
+                                <td>{family.members}</td>
+                                <td>Rs {family.income.toLocaleString()}</td>
+                                <td>
+                                  <span className="badge badge-review">Rs {perPersonText}</span>
+                                </td>
+                                <td>
+                                  <div className="review-actions">
+                                    <button
+                                      type="button"
+                                      className="btn-review-approve"
+                                      disabled={busy}
+                                      onClick={() => void handleReviewDecision(family, "approve")}
+                                    >
+                                      {busy ? "..." : "Approve"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-review-reject"
+                                      disabled={busy}
+                                      onClick={() => void handleReviewDecision(family, "reject")}
+                                    >
+                                      {busy ? "..." : "Reject"}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
               </>
             ) : activeTab === "admin" && canManageStaff(currentUser) ? (
               <>

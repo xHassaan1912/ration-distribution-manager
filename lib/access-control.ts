@@ -2,10 +2,11 @@
  * Pure Admin & Staff access-control and CNIC visibility rules.
  * No React, no localStorage, no database imports.
  */
-import { maskCnic, type Family, type Result } from "./ration-desk";
+import { maskCnic, type Family, type Result, type Status } from "./ration-desk";
 
 export type UserRole = "admin" | "staff";
 export type DeskModule = "families" | "stock" | "distribution" | "report";
+export type ReviewDecision = "approve" | "reject";
 
 export type StaffPermissions = {
   families: boolean;
@@ -60,6 +61,29 @@ export function normalizeEmail(email: string): string {
 
 export function canManageStaff(user: DeskUser | null): boolean {
   return user !== null && user.role === "admin";
+}
+
+export function canReviewFamilies(user: DeskUser | null): boolean {
+  return user !== null && user.role === "admin";
+}
+
+export function validateReviewDecision(
+  currentStatus: Status,
+  decision: string
+): Result<{ nextStatus: Status }> {
+  if (currentStatus !== "review") {
+    return {
+      ok: false,
+      error: "Only families currently in Supervisor Review status can be approved or rejected.",
+    };
+  }
+  if (decision === "approve") {
+    return { ok: true, nextStatus: "eligible" };
+  }
+  if (decision === "reject") {
+    return { ok: true, nextStatus: "not_eligible" };
+  }
+  return { ok: false, error: 'Decision must be either "approve" or "reject".' };
 }
 
 export function canAccessModule(user: DeskUser | null, module: DeskModule): boolean {

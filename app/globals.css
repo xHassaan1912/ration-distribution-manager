@@ -909,6 +909,52 @@ body {
   color: var(--brand-blue);
 }
 
+.review-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-review-approve {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #b9de86;
+  background: var(--brand-green-soft);
+  color: #365f0e;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-review-approve:hover:not(:disabled) {
+  background: var(--brand-green);
+  color: #ffffff;
+}
+
+.btn-review-reject {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-review-reject:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn-review-approve:disabled,
+.btn-review-reject:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 @media (max-width: 640px) {
   .navbar-inner {
     flex-direction: column;

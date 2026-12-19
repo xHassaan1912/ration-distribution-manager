@@ -29,6 +29,7 @@ Currently any visitor can access every feature on the desk and data only lives i
 - R31 (CNIC Privacy & Reveal Override): CNICs are always **masked by default** on screen (`42101-*******-1`) for every user. For Staff without `viewFullCnic` permission, the server **never sends the unmasked CNIC** in API responses. For Admins and Staff with `viewFullCnic` permission, the UI shows a masked CNIC by default with a Show/Hide toggle to reveal the full CNIC when needed.
 - R32 (Server-Side Enforcement): Every action (registering families, adding stock, distributing ration, viewing reports, managing staff) is checked on the server against the signed-in user's session and database permissions—never trusted from the browser alone.
 - R33 (Shared Database Persistence): Families, stock, distributions, and staff/admin access records are stored in a relational Postgres database (`DATABASE_URL` kept only in `.env.local` and Vercel environment variables, never committed to Git).
+- R34 (Admin-Only Supervisor Review): Only an **Admin** can review families with status **review** and either **approve** them (changing status to **eligible**) or **reject** them (changing status to **not eligible**). Staff users are blocked on the server (403 Forbidden), and families that are not currently in **review** status cannot be reviewed.
 
 ## 4. Acceptance criteria
 - R27-a: Given an Admin user and a Staff user, when permissions are evaluated, then the Admin has full access to all 5 capabilities and admin management, while the Staff user only has the permissions explicitly granted.
@@ -40,6 +41,9 @@ Currently any visitor can access every feature on the desk and data only lives i
 - R31-a: Given a family with CNIC `"42101-1234567-1"`, when sanitized for a Staff user **without** `viewFullCnic`, then `cnic` is `"42101-*******-1"` and `canRevealCnic` is `false` (no raw CNIC sent).
 - R31-b: Given a family with CNIC `"42101-1234567-1"`, when sanitized for an Admin or a Staff user **with** `viewFullCnic`, then `maskedCnic` is `"42101-*******-1"`, `fullCnic` is `"42101-1234567-1"`, and `canRevealCnic` is `true`.
 - R32-a: Given an unauthenticated request (no user session), when any protected action is checked, then it is refused.
+- R34-a: Given an Admin reviews a family in `review` status, when they choose `"approve"`, then the decision resolves to `"eligible"`, and when they choose `"reject"`, then it resolves to `"not_eligible"`.
+- R34-b: Given a Staff user (even with all 5 staff permissions enabled) tries to approve or reject a `review` family, then it is refused.
+- R34-c: Given an Admin tries to review a family that is already `"eligible"` or `"not_eligible"`, or passes an invalid decision, then it is refused with a clear error.
 
 ## 5. Edge cases
 - Duplicate staff email (including different casing like `"Ali@Desk.org"` vs `"ali@desk.org"`): normalized to lowercase and rejected if already exists.
@@ -63,3 +67,4 @@ Currently any visitor can access every feature on the desk and data only lives i
 
 ## 8. Change log
 - v1 (2026-12-18): first version
+- v1.1 (2026-12-19): added R34 Admin-only Supervisor Review queue to approve or reject `review` families
